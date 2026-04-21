@@ -1,7 +1,6 @@
 "use client";
 
 import { z } from "zod";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -17,7 +16,6 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginForm() {
-  const router = useRouter();
   const {
     register,
     handleSubmit,
@@ -34,8 +32,7 @@ export function LoginForm() {
     try {
       await login(values);
       toast.success("Signed in successfully.");
-      router.push("/");
-      router.refresh();
+      window.location.href = "/";
     } catch (error) {
       const message = error instanceof Error ? error.message : "Login failed.";
       toast.error(message);

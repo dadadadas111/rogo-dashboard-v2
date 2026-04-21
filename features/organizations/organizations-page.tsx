@@ -23,11 +23,13 @@ import {
   Field,
   InlineCode,
   LoadingBlock,
+  Modal,
   Notice,
   Panel,
   PrimaryButton,
   SecondaryButton,
   SelectInput,
+  StatusBadge,
   TextArea,
   TextInput,
 } from "@/features/shared/ui";
@@ -54,6 +56,7 @@ export function OrganizationsPage() {
   const [organizations, setOrganizations] = useState<OrgWithOwner[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<OrgWithOwner | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
   const partnerId = session.activePartnerId;
 
   const createForm = useForm<CreateValues>({
@@ -115,6 +118,7 @@ export function OrganizationsPage() {
       });
       toast.success("Organization created.");
       createForm.reset();
+      setShowCreate(false);
       await loadOrganizations();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to create organization.");
@@ -174,14 +178,21 @@ export function OrganizationsPage() {
 
       <Panel
         title="Organizations"
-        description="Verify the partner organization endpoints, owner resolution, and create/update/delete flows."
+        description="Manage organizations linked to the active partner."
+        action={
+          canEdit ? (
+            <PrimaryButton type="button" onClick={() => setShowCreate(true)}>
+              + Create
+            </PrimaryButton>
+          ) : undefined
+        }
       >
         {loading ? (
           <LoadingBlock label="Loading organizations..." />
         ) : sortedOrganizations.length === 0 ? (
           <EmptyState
             title="No organizations found"
-            description="Create one below or verify that the current partner has linked organizations in staging."
+            description="Create your first organization using the button above."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -192,13 +203,13 @@ export function OrganizationsPage() {
                   <th className="pb-3 pr-4 font-medium">Org ID</th>
                   <th className="pb-3 pr-4 font-medium">Status</th>
                   <th className="pb-3 pr-4 font-medium">Owner</th>
-                  <th className="pb-3 pr-4 font-medium">Created by</th>
+                  <th className="pb-3 pr-4 font-medium">Created</th>
                   <th className="pb-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedOrganizations.map((organization) => (
-                  <tr key={organization.uuid} className="border-b border-zinc-100 align-top">
+                  <tr key={organization.uuid ?? organization.orgId} className="border-b border-zinc-100 align-top">
                     <td className="py-3 pr-4">
                       <div className="font-medium text-zinc-900">{organization.name}</div>
                       {organization.description ? (
@@ -208,11 +219,15 @@ export function OrganizationsPage() {
                     <td className="py-3 pr-4 text-zinc-600">
                       <InlineCode value={organization.orgId} />
                     </td>
-                    <td className="py-3 pr-4 text-zinc-600">{organization.status}</td>
-                    <td className="py-3 pr-4 text-zinc-600">
-                      {formatOwnerEmail(organization.owner, organization.ownerId)}
+                    <td className="py-3 pr-4">
+                      <StatusBadge value={organization.status} />
                     </td>
-                    <td className="py-3 pr-4 text-zinc-600">{organization.createdBy}</td>
+                    <td className="py-3 pr-4 text-zinc-600">
+                      {formatOwnerEmail(organization.owner, "—")}
+                    </td>
+                    <td className="py-3 pr-4 text-zinc-500 text-xs">
+                      {organization.createdDate ? new Date(organization.createdDate).toLocaleDateString() : "—"}
+                    </td>
                     <td className="py-3 text-right">
                       <div className="flex justify-end gap-2">
                         <Link
@@ -241,63 +256,67 @@ export function OrganizationsPage() {
         )}
       </Panel>
 
-      {canEdit ? (
-        <Panel
-          title="Create organization"
-          description="The backend requires orgId even though the high-level product brief only mentioned name and description. Leave orgId blank to auto-generate a slug from the name."
-        >
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
-            <Field label="Name" error={createForm.formState.errors.name?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+      <Modal
+        open={showCreate}
+        onClose={() => { setShowCreate(false); createForm.reset(); }}
+        title="Create organization"
+      >
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
+          <Field label="Name" error={createForm.formState.errors.name?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+          </Field>
+          <Field label="Org ID" hint="Optional — auto-generated from name if blank.">
+            <TextInput {...createForm.register("orgId")} />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Description" error={createForm.formState.errors.description?.message}>
+              <TextArea rows={3} {...createForm.register("description")} />
             </Field>
-            <Field label="Org ID" hint="Optional; defaults to a slug of the name.">
-              <TextInput {...createForm.register("orgId")} />
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="Description" error={createForm.formState.errors.description?.message}>
-                <TextArea rows={3} {...createForm.register("description")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2">
-              <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
-                Create organization
-              </PrimaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+          </div>
+          <div className="md:col-span-2 flex gap-2">
+            <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
+              Create organization
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => { setShowCreate(false); createForm.reset(); }}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
 
-      {editing ? (
-        <Panel title={`Edit ${editing.name}`} description="PATCH /partner/organization/update">
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleEdit}>
-            <Field label="Org ID">
-              <TextInput readOnly {...editForm.register("orgId")} />
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing ? `Edit ${editing.name}` : "Edit organization"}
+      >
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleEdit}>
+          <Field label="Org ID">
+            <TextInput readOnly {...editForm.register("orgId")} />
+          </Field>
+          <Field label="Status" error={editForm.formState.errors.status?.message}>
+            <SelectInput invalid={Boolean(editForm.formState.errors.status)} {...editForm.register("status")}>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="DISABLED">DISABLED</option>
+            </SelectInput>
+          </Field>
+          <Field label="Name" error={editForm.formState.errors.name?.message}>
+            <TextInput invalid={Boolean(editForm.formState.errors.name)} {...editForm.register("name")} />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Description">
+              <TextArea rows={3} {...editForm.register("description")} />
             </Field>
-            <Field label="Status" error={editForm.formState.errors.status?.message}>
-              <SelectInput invalid={Boolean(editForm.formState.errors.status)} {...editForm.register("status")}>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="DISABLED">DISABLED</option>
-              </SelectInput>
-            </Field>
-            <Field label="Name" error={editForm.formState.errors.name?.message}>
-              <TextInput invalid={Boolean(editForm.formState.errors.name)} {...editForm.register("name")} />
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="Description">
-                <TextArea rows={3} {...editForm.register("description")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2 flex gap-2">
-              <PrimaryButton type="submit" loading={editForm.formState.isSubmitting}>
-                Save changes
-              </PrimaryButton>
-              <SecondaryButton type="button" onClick={() => setEditing(null)}>
-                Cancel
-              </SecondaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+          </div>
+          <div className="md:col-span-2 flex gap-2">
+            <PrimaryButton type="submit" loading={editForm.formState.isSubmitting}>
+              Save changes
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => setEditing(null)}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

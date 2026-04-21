@@ -23,10 +23,12 @@ import {
   Field,
   InlineCode,
   LoadingBlock,
+  Modal,
   Notice,
   Panel,
   PrimaryButton,
   SecondaryButton,
+  StatusBadge,
   TextInput,
 } from "@/features/shared/ui";
 
@@ -40,6 +42,7 @@ export function OrganizationDetailPage({ orgId }: { orgId: string }) {
   const [organization, setOrganization] = useState<OrgWithOwner | null>(null);
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAddMember, setShowAddMember] = useState(false);
   const partnerId = session.activePartnerId;
 
   const addMemberForm = useForm<z.infer<typeof addMemberSchema>>({
@@ -81,6 +84,7 @@ export function OrganizationDetailPage({ orgId }: { orgId: string }) {
       await addUserToOrganization({ partnerId, orgId, userId: user.ownerId });
       toast.success(`Added ${email} to ${orgId}.`);
       addMemberForm.reset();
+      setShowAddMember(false);
       await loadDetail();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to add member.");
@@ -134,66 +138,74 @@ export function OrganizationDetailPage({ orgId }: { orgId: string }) {
 
   return (
     <div className="space-y-6">
-      <Panel title={organization.name} description={`Organization detail for ${organization.orgId}`}>
+      <Panel title={organization.name} description={organization.description ?? `Organization · ${organization.orgId}`}>
         <dl className="grid gap-4 text-sm md:grid-cols-2 xl:grid-cols-4">
           <div>
             <dt className="text-zinc-500">Org ID</dt>
-            <dd className="mt-1 font-medium text-zinc-900">
+            <dd className="mt-1">
               <InlineCode value={organization.orgId} />
             </dd>
           </div>
           <div>
             <dt className="text-zinc-500">Status</dt>
-            <dd className="mt-1 font-medium text-zinc-900">{organization.status}</dd>
+            <dd className="mt-1">
+              <StatusBadge value={organization.status} />
+            </dd>
           </div>
           <div>
-            <dt className="text-zinc-500">Owner ID</dt>
-            <dd className="mt-1 font-medium text-zinc-900">{organization.ownerId}</dd>
+            <dt className="text-zinc-500">Owner</dt>
+            <dd className="mt-1 font-medium text-zinc-900">
+              {organization.owner?.email ?? organization.owner?.name ?? "—"}
+            </dd>
           </div>
           <div>
-            <dt className="text-zinc-500">Created by</dt>
-            <dd className="mt-1 font-medium text-zinc-900">{organization.createdBy}</dd>
+            <dt className="text-zinc-500">Created</dt>
+            <dd className="mt-1 font-medium text-zinc-900">
+              {organization.createdDate ? new Date(organization.createdDate).toLocaleDateString() : "—"}
+            </dd>
           </div>
         </dl>
-        {organization.description ? (
-          <p className="mt-4 rounded-xl bg-zinc-50 px-4 py-3 text-sm text-zinc-600">
-            {organization.description}
-          </p>
-        ) : null}
       </Panel>
 
       <Panel
         title="Members"
-        description="Verifies list-members, add-member, remove-member, and transfer-owner flows."
+        description="Users who belong to this organization."
+        action={
+          canEdit ? (
+            <PrimaryButton type="button" onClick={() => setShowAddMember(true)}>
+              + Add member
+            </PrimaryButton>
+          ) : undefined
+        }
       >
         {members.length === 0 ? (
-          <EmptyState title="No members found" description="Try adding a user by email below." />
+          <EmptyState title="No members yet" description="Add a user by email using the button above." />
         ) : (
           <div className="space-y-3">
             {members.map((member) => (
               <div
-                key={member.uuid}
+                key={member.uuid ?? member.userId}
                 className="flex flex-col gap-3 rounded-xl border border-zinc-200 px-4 py-3 md:flex-row md:items-center md:justify-between"
               >
                 <div>
-                  <div className="font-medium text-zinc-900">{member.user?.email ?? member.userId}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-zinc-900">{member.user?.email ?? member.user?.name ?? "Unknown user"}</span>
+                    {member.isOwner ? (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Owner</span>
+                    ) : null}
+                  </div>
                   <div className="mt-1 text-xs text-zinc-500">
-                    userId={member.userId} · joined {formatDate(member.joinedAt)}
-                    {member.isOwner ? " · owner" : ""}
+                    Joined {formatDate(member.joinedAt)}
                   </div>
                 </div>
-                {canEdit ? (
+                {canEdit && !member.isOwner ? (
                   <div className="flex gap-2">
-                    {!member.isOwner ? (
-                      <>
-                        <SecondaryButton type="button" onClick={() => void handleTransferOwner(member.userId)}>
-                          Transfer owner
-                        </SecondaryButton>
-                        <SecondaryButton type="button" onClick={() => void handleRemove(member.userId)}>
-                          Remove
-                        </SecondaryButton>
-                      </>
-                    ) : null}
+                    <SecondaryButton type="button" onClick={() => void handleTransferOwner(member.userId)}>
+                      Make owner
+                    </SecondaryButton>
+                    <SecondaryButton type="button" onClick={() => void handleRemove(member.userId)}>
+                      Remove
+                    </SecondaryButton>
                   </div>
                 ) : null}
               </div>
@@ -202,25 +214,30 @@ export function OrganizationDetailPage({ orgId }: { orgId: string }) {
         )}
       </Panel>
 
-      {canEdit ? (
-        <Panel
-          title="Add member"
-          description="This flow checks the user first via POST /partner/user/check-exist, then attaches the returned ownerId to the organization."
-        >
-          <form className="flex flex-col gap-4 md:flex-row" onSubmit={handleAddMember}>
-            <div className="flex-1">
-              <Field label="User email" error={addMemberForm.formState.errors.email?.message}>
-                <TextInput invalid={Boolean(addMemberForm.formState.errors.email)} {...addMemberForm.register("email")} />
-              </Field>
-            </div>
-            <div className="flex items-end">
-              <PrimaryButton type="submit" loading={addMemberForm.formState.isSubmitting}>
-                Add member
-              </PrimaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+      <Modal
+        open={showAddMember}
+        onClose={() => { setShowAddMember(false); addMemberForm.reset(); }}
+        title="Add member"
+      >
+        <form className="space-y-4" onSubmit={handleAddMember}>
+          <Field label="User email" error={addMemberForm.formState.errors.email?.message}>
+            <TextInput
+              type="email"
+              placeholder="user@example.com"
+              invalid={Boolean(addMemberForm.formState.errors.email)}
+              {...addMemberForm.register("email")}
+            />
+          </Field>
+          <div className="flex gap-2">
+            <PrimaryButton type="submit" loading={addMemberForm.formState.isSubmitting}>
+              Add member
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => { setShowAddMember(false); addMemberForm.reset(); }}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

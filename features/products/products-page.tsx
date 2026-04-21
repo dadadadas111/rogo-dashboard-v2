@@ -16,9 +16,11 @@ import {
   EmptyState,
   Field,
   LoadingBlock,
+  Modal,
   Panel,
   PrimaryButton,
   SecondaryButton,
+  StatusBadge,
   TextArea,
   TextInput,
 } from "@/features/shared/ui";
@@ -82,6 +84,7 @@ export function ProductsPage() {
   const [page, setPage] = useState(1);
   const [totalPage, setTotalPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
 
   const createForm = useForm<CreateProductValues>({
     resolver: zodResolver(createProductSchema),
@@ -140,6 +143,7 @@ export function ProductsPage() {
     try {
       await createProduct(buildCreatePayload(partnerId, values));
       toast.success("Product created.");
+      setShowCreate(false);
       createForm.reset({
         modelId: "",
         name: "",
@@ -170,11 +174,21 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <Panel title="Products" description="Paginated model list from /partner/product/list/:partnerId.">
+      <Panel
+        title="Products"
+        description="Device models available to the active partner."
+        action={
+          canEdit ? (
+            <PrimaryButton type="button" onClick={() => setShowCreate(true)}>
+              + Create
+            </PrimaryButton>
+          ) : undefined
+        }
+      >
         {loading ? (
           <LoadingBlock label="Loading products..." />
         ) : products.length === 0 ? (
-          <EmptyState title="No products found" description="Create one below or verify the partner has models in staging." />
+          <EmptyState title="No products found" description="Create a product using the button above." />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -186,17 +200,19 @@ export function ProductsPage() {
                     <th className="pb-3 pr-4 font-medium">Category</th>
                     <th className="pb-3 pr-4 font-medium">Release status</th>
                     <th className="pb-3 pr-4 font-medium">Public</th>
-                    <th className="pb-3 pr-4 font-medium">Ready OEM</th>
+                    <th className="pb-3 pr-4 font-medium">OEM ready</th>
                     <th className="pb-3 text-right font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {products.map((product) => (
-                    <tr key={product.uuid} className="border-b border-zinc-100">
+                    <tr key={product.uuid ?? product.modelId} className="border-b border-zinc-100">
                       <td className="py-3 pr-4 font-medium text-zinc-900">{product.modelId}</td>
                       <td className="py-3 pr-4 text-zinc-600">{product.name}</td>
-                      <td className="py-3 pr-4 text-zinc-600">{product.categoryInfo.join(", ")}</td>
-                      <td className="py-3 pr-4 text-zinc-600">{product.releaseStatus ?? "—"}</td>
+                      <td className="py-3 pr-4 text-zinc-600">{product.categoryInfo.join(", ") || "—"}</td>
+                      <td className="py-3 pr-4">
+                        {product.releaseStatus ? <StatusBadge value={product.releaseStatus} /> : <span className="text-zinc-400">—</span>}
+                      </td>
                       <td className="py-3 pr-4 text-zinc-600">{product.isPublic ? "Yes" : "No"}</td>
                       <td className="py-3 pr-4 text-zinc-600">{product.isReadyOEM ? "Yes" : "No"}</td>
                       <td className="py-3 text-right">
@@ -214,9 +230,7 @@ export function ProductsPage() {
             </div>
 
             <div className="mt-4 flex items-center justify-between text-sm text-zinc-500">
-              <span>
-                Page {page} of {Math.max(totalPage, 1)}
-              </span>
+              <span>Page {page} of {Math.max(totalPage, 1)}</span>
               <div className="flex gap-2">
                 <SecondaryButton type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
                   Previous
@@ -230,89 +244,92 @@ export function ProductsPage() {
         )}
       </Panel>
 
-      {canEdit ? (
-        <Panel
-          title="Create product"
-          description="This form keeps the backend's complex nested fields explicit so you can verify the actual partner product contracts."
-        >
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
-            <Field label="modelId" error={createForm.formState.errors.modelId?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.modelId)} {...createForm.register("modelId")} />
+      <Modal
+        open={showCreate}
+        onClose={() => { setShowCreate(false); createForm.reset(); }}
+        title="Create product"
+        wide
+      >
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
+          <Field label="Model ID" error={createForm.formState.errors.modelId?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.modelId)} {...createForm.register("modelId")} />
+          </Field>
+          <Field label="Name" error={createForm.formState.errors.name?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+          </Field>
+          <Field label="Image URL" error={createForm.formState.errors.image?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.image)} {...createForm.register("image")} />
+          </Field>
+          <label className="inline-flex items-center gap-3 text-sm text-zinc-700">
+            <input type="checkbox" className="h-4 w-4 rounded border-zinc-300" {...createForm.register("isPublic")} />
+            Public model
+          </label>
+          <Field label="Base info (comma-separated numbers)" error={createForm.formState.errors.baseInfo?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.baseInfo)} {...createForm.register("baseInfo")} />
+          </Field>
+          <Field label="Category info (comma-separated numbers)" error={createForm.formState.errors.categoryInfo?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.categoryInfo)} {...createForm.register("categoryInfo")} />
+          </Field>
+          <Field label="Brand">
+            <TextInput {...createForm.register("brand")} />
+          </Field>
+          <Field label="Ownership">
+            <TextInput {...createForm.register("ownership")} />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Description">
+              <TextArea rows={2} {...createForm.register("description")} />
             </Field>
-            <Field label="Name" error={createForm.formState.errors.name?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+          </div>
+          <div className="md:col-span-2">
+            <Field label="Extra info (JSON)" error={createForm.formState.errors.extraInfo?.message}>
+              <TextArea rows={5} invalid={Boolean(createForm.formState.errors.extraInfo)} {...createForm.register("extraInfo")} />
             </Field>
-            <Field label="baseInfo (comma-separated ints)" error={createForm.formState.errors.baseInfo?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.baseInfo)} {...createForm.register("baseInfo")} />
+          </div>
+          <div className="md:col-span-2">
+            <Field label="Development info (JSON)">
+              <TextArea rows={4} {...createForm.register("developmentInfo")} />
             </Field>
-            <Field label="categoryInfo (comma-separated ints)" error={createForm.formState.errors.categoryInfo?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.categoryInfo)} {...createForm.register("categoryInfo")} />
+          </div>
+          <Field label="Wrap features (comma-separated numbers)">
+            <TextInput {...createForm.register("wrapFeatures")} />
+          </Field>
+          <Field label="Address type">
+            <TextInput type="number" {...createForm.register("addressType")} />
+          </Field>
+          <Field label="Type identify">
+            <TextInput type="number" {...createForm.register("typeIdentify")} />
+          </Field>
+          <Field label="Message decoder">
+            <TextInput {...createForm.register("msgDecoder")} />
+          </Field>
+          <Field label="Message encoder">
+            <TextInput {...createForm.register("msgEncoder")} />
+          </Field>
+          <Field label="Image URL (urlImg)">
+            <TextInput {...createForm.register("urlImg")} />
+          </Field>
+          <Field label="Icon URL">
+            <TextInput {...createForm.register("urlIcon")} />
+          </Field>
+          <Field label="Icon URL (dark)">
+            <TextInput {...createForm.register("urlIconDark")} />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Metadata (JSON)">
+              <TextArea rows={4} {...createForm.register("metaData")} />
             </Field>
-            <Field label="Image" error={createForm.formState.errors.image?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.image)} {...createForm.register("image")} />
-            </Field>
-            <label className="inline-flex items-center gap-3 text-sm text-zinc-700">
-              <input type="checkbox" className="h-4 w-4 rounded border-zinc-300" {...createForm.register("isPublic")} />
-              Public model
-            </label>
-            <div className="md:col-span-2">
-              <Field label="extraInfo JSON" error={createForm.formState.errors.extraInfo?.message}>
-                <TextArea rows={8} invalid={Boolean(createForm.formState.errors.extraInfo)} {...createForm.register("extraInfo")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2">
-              <Field label="Description">
-                <TextArea rows={3} {...createForm.register("description")} />
-              </Field>
-            </div>
-            <Field label="Brand">
-              <TextInput {...createForm.register("brand")} />
-            </Field>
-            <Field label="Ownership">
-              <TextInput {...createForm.register("ownership")} />
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="developmentInfo JSON">
-                <TextArea rows={6} {...createForm.register("developmentInfo")} />
-              </Field>
-            </div>
-            <Field label="wrapFeatures (comma-separated ints)">
-              <TextInput {...createForm.register("wrapFeatures")} />
-            </Field>
-            <Field label="addressType">
-              <TextInput {...createForm.register("addressType")} />
-            </Field>
-            <Field label="typeIdentify">
-              <TextInput {...createForm.register("typeIdentify")} />
-            </Field>
-            <Field label="msgDecoder">
-              <TextInput {...createForm.register("msgDecoder")} />
-            </Field>
-            <Field label="msgEncoder">
-              <TextInput {...createForm.register("msgEncoder")} />
-            </Field>
-            <Field label="urlImg">
-              <TextInput {...createForm.register("urlImg")} />
-            </Field>
-            <Field label="urlIcon">
-              <TextInput {...createForm.register("urlIcon")} />
-            </Field>
-            <Field label="urlIconDark">
-              <TextInput {...createForm.register("urlIconDark")} />
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="metaData JSON">
-                <TextArea rows={6} {...createForm.register("metaData")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2">
-              <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
-                Create product
-              </PrimaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+          </div>
+          <div className="md:col-span-2 flex gap-2">
+            <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
+              Create product
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => { setShowCreate(false); createForm.reset(); }}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

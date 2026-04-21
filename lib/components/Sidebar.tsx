@@ -85,9 +85,9 @@ export function Sidebar({ mode = "desktop" }: { mode?: "desktop" | "mobile" }) {
   }
 
   return (
-    <aside className="hidden w-72 shrink-0 border-r border-border/80 bg-surface lg:flex lg:flex-col">
-      <div className="flex h-full flex-col px-5 py-6">
-        <div className="space-y-4 border-b border-border/80 pb-6">
+    <aside className="hidden w-72 shrink-0 border-r border-border/80 bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start lg:flex-col lg:overflow-hidden">
+      <div className="flex h-full min-h-0 flex-col px-5 py-6">
+        <div className="shrink-0 space-y-4 border-b border-border/80 pb-6">
           <div className="space-y-2">
             <Badge variant="accent" className="w-fit">Partner dashboard</Badge>
             <div>
@@ -108,7 +108,7 @@ export function Sidebar({ mode = "desktop" }: { mode?: "desktop" | "mobile" }) {
           </div>
         </div>
 
-        <nav aria-label="Primary navigation" className="mt-6 flex flex-1 flex-col gap-1">
+        <nav aria-label="Primary navigation" className="mt-6 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
           {items.length > 0 ? (
             items.map((item) => (
               <SidebarLink
@@ -126,7 +126,7 @@ export function Sidebar({ mode = "desktop" }: { mode?: "desktop" | "mobile" }) {
           )}
         </nav>
 
-        <div className="border-t border-border/80 pt-5 text-xs leading-5 text-muted-foreground">
+        <div className="shrink-0 border-t border-border/80 pt-5 text-xs leading-5 text-muted-foreground">
           Navigation is filtered directly from the ABAC action strings already present in the session.
         </div>
       </div>

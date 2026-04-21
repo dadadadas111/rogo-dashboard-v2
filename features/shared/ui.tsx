@@ -1,25 +1,86 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { useEffect } from "react";
+import { Loader2, X } from "lucide-react";
 
 import { cn } from "@/lib/utils/cn";
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handler);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", handler);
+      document.body.style.overflow = "";
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-10">
+      <div className="fixed inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={cn(
+          "relative z-10 mx-4 w-full rounded-2xl bg-white p-6 shadow-2xl",
+          wide ? "max-w-2xl" : "max-w-lg",
+        )}
+      >
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <h2 className="text-lg font-semibold text-zinc-950">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function Panel({
   title,
   description,
   children,
   className,
+  action,
 }: {
   title: string;
   description?: string;
   children: React.ReactNode;
   className?: string;
+  action?: React.ReactNode;
 }) {
   return (
     <section className={cn("rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm", className)}>
-      <div className="mb-4 space-y-1">
-        <h2 className="text-lg font-semibold text-zinc-950">{title}</h2>
-        {description ? <p className="text-sm text-zinc-500">{description}</p> : null}
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-zinc-950">{title}</h2>
+          {description ? <p className="text-sm text-zinc-500">{description}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       {children}
     </section>
@@ -173,5 +234,20 @@ export function EmptyState({ title, description }: { title: string; description:
       <h3 className="font-medium text-zinc-900">{title}</h3>
       <p className="mt-2 text-sm text-zinc-500">{description}</p>
     </div>
+  );
+}
+
+export function StatusBadge({ value }: { value: string }) {
+  const colorClass =
+    value === "ACTIVE" || value === "released"
+      ? "bg-emerald-50 text-emerald-700"
+      : value === "DISABLED"
+        ? "bg-red-50 text-red-700"
+        : "bg-zinc-100 text-zinc-600";
+
+  return (
+    <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", colorClass)}>
+      {value}
+    </span>
   );
 }

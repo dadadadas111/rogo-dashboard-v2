@@ -18,6 +18,7 @@ import {
   Field,
   InlineCode,
   LoadingBlock,
+  Modal,
   Panel,
   PrimaryButton,
   SecondaryButton,
@@ -50,6 +51,7 @@ export function ProjectsPage() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Project | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
 
   const createForm = useForm<CreateProjectValues>({
     resolver: zodResolver(projectSchema),
@@ -108,6 +110,7 @@ export function ProjectsPage() {
       });
       toast.success("Project created.");
       createForm.reset({ name: "", orgId: values.orgId, authorizedServices: "[]" });
+      setShowCreate(false);
       await loadProjects();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to create project.");
@@ -137,6 +140,7 @@ export function ProjectsPage() {
       toast.success("Project updated.");
       setEditing(null);
       await loadProjects();
+
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to update project.");
     }
@@ -156,15 +160,27 @@ export function ProjectsPage() {
     }
   };
 
+  const orgNameById = Object.fromEntries(organizations.map((o) => [o.orgId, o.name]));
+
   return (
     <div className="space-y-6">
-      <Panel title="Projects" description="Lists projects and validates create/update/delete flows.">
+      <Panel
+        title="Projects"
+        description="Manage projects for the active partner."
+        action={
+          canEdit ? (
+            <PrimaryButton type="button" onClick={() => setShowCreate(true)}>
+              + Create
+            </PrimaryButton>
+          ) : undefined
+        }
+      >
         <div className="mb-4 max-w-sm">
           <Field label="Filter by organization">
             <SelectInput value={selectedOrgId} onChange={(event) => setSelectedOrgId(event.target.value)}>
               <option value="">All organizations</option>
               {organizations.map((organization) => (
-                <option key={organization.uuid} value={organization.orgId}>
+                <option key={organization.uuid ?? organization.orgId} value={organization.orgId}>
                   {organization.name}
                 </option>
               ))}
@@ -175,7 +191,7 @@ export function ProjectsPage() {
         {loading ? (
           <LoadingBlock label="Loading projects..." />
         ) : visibleProjects.length === 0 ? (
-          <EmptyState title="No projects found" description="Create one below or clear the current organization filter." />
+          <EmptyState title="No projects found" description="Create a project using the button above, or clear the organization filter." />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
@@ -183,8 +199,8 @@ export function ProjectsPage() {
                 <tr className="border-b border-zinc-200 text-zinc-500">
                   <th className="pb-3 pr-4 font-medium">Name</th>
                   <th className="pb-3 pr-4 font-medium">Project ID</th>
-                  <th className="pb-3 pr-4 font-medium">Org ID</th>
-                  <th className="pb-3 pr-4 font-medium">Need verify email</th>
+                  <th className="pb-3 pr-4 font-medium">Organization</th>
+                  <th className="pb-3 pr-4 font-medium">Email verify</th>
                   <th className="pb-3 pr-4 font-medium">Services</th>
                   <th className="pb-3 text-right font-medium">Actions</th>
                 </tr>
@@ -196,8 +212,10 @@ export function ProjectsPage() {
                     <td className="py-3 pr-4 text-zinc-600">
                       <InlineCode value={project.uuid} />
                     </td>
-                    <td className="py-3 pr-4 text-zinc-600">{project.orgId ?? "—"}</td>
-                    <td className="py-3 pr-4 text-zinc-600">{project.needVerifyEmail ? "Yes" : "No"}</td>
+                    <td className="py-3 pr-4 text-zinc-600">
+                      {project.orgId ? (orgNameById[project.orgId] ?? project.orgId) : "—"}
+                    </td>
+                    <td className="py-3 pr-4 text-zinc-600">{project.needVerifyEmail ? "Required" : "Optional"}</td>
                     <td className="py-3 pr-4 text-zinc-600">{project.authorizedServices?.length ?? 0}</td>
                     <td className="py-3 text-right">
                       <div className="flex justify-end gap-2">
@@ -227,65 +245,73 @@ export function ProjectsPage() {
         )}
       </Panel>
 
-      {canEdit ? (
-        <Panel title="Create project" description="POST /partner/project/create">
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
-            <Field label="Project name" error={createForm.formState.errors.name?.message}>
-              <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+      <Modal
+        open={showCreate}
+        onClose={() => { setShowCreate(false); createForm.reset(); }}
+        title="Create project"
+        wide
+      >
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreate}>
+          <Field label="Project name" error={createForm.formState.errors.name?.message}>
+            <TextInput invalid={Boolean(createForm.formState.errors.name)} {...createForm.register("name")} />
+          </Field>
+          <Field label="Organization" error={createForm.formState.errors.orgId?.message}>
+            <SelectInput invalid={Boolean(createForm.formState.errors.orgId)} {...createForm.register("orgId")}>
+              <option value="">Select an organization</option>
+              {organizations.map((organization) => (
+                <option key={organization.uuid ?? organization.orgId} value={organization.orgId}>
+                  {organization.name}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Authorized services (JSON array)" hint="Leave as [] for no initial services.">
+              <TextArea rows={6} {...createForm.register("authorizedServices")} />
             </Field>
-            <Field label="Organization" error={createForm.formState.errors.orgId?.message}>
-              <SelectInput invalid={Boolean(createForm.formState.errors.orgId)} {...createForm.register("orgId")}>
-                <option value="">Select an organization</option>
-                {organizations.map((organization) => (
-                  <option key={organization.uuid} value={organization.orgId}>
-                    {organization.name}
-                  </option>
-                ))}
-              </SelectInput>
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="authorizedServices JSON" hint="The backend only types this as object[]; keep the payload explicit.">
-                <TextArea rows={8} {...createForm.register("authorizedServices")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2">
-              <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
-                Create project
-              </PrimaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+          </div>
+          <div className="md:col-span-2 flex gap-2">
+            <PrimaryButton type="submit" loading={createForm.formState.isSubmitting}>
+              Create project
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => { setShowCreate(false); createForm.reset(); }}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
 
-      {editing ? (
-        <Panel title={`Edit ${editing.name}`} description="POST /partner/project/edit/:partnerId/:projectId">
-          <form className="grid gap-4 md:grid-cols-2" onSubmit={handleEdit}>
-            <Field label="Project UUID">
-              <TextInput readOnly value={editing.uuid} />
-            </Field>
-            <Field label="Name" error={editForm.formState.errors.name?.message}>
-              <TextInput invalid={Boolean(editForm.formState.errors.name)} {...editForm.register("name")} />
-            </Field>
-            <label className="inline-flex items-center gap-3 text-sm text-zinc-700 md:col-span-2">
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing ? `Edit ${editing.name}` : "Edit project"}
+        wide
+      >
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleEdit}>
+          <Field label="Name" error={editForm.formState.errors.name?.message}>
+            <TextInput invalid={Boolean(editForm.formState.errors.name)} {...editForm.register("name")} />
+          </Field>
+          <div className="flex items-center">
+            <label className="inline-flex items-center gap-3 text-sm text-zinc-700">
               <input type="checkbox" className="h-4 w-4 rounded border-zinc-300" {...editForm.register("needVerifyEmail")} />
-              Require email verification for login
+              Require email verification
             </label>
-            <div className="md:col-span-2">
-              <Field label="authorizedServices JSON">
-                <TextArea rows={8} {...editForm.register("authorizedServices")} />
-              </Field>
-            </div>
-            <div className="md:col-span-2 flex gap-2">
-              <PrimaryButton type="submit" loading={editForm.formState.isSubmitting}>
-                Save changes
-              </PrimaryButton>
-              <SecondaryButton type="button" onClick={() => setEditing(null)}>
-                Cancel
-              </SecondaryButton>
-            </div>
-          </form>
-        </Panel>
-      ) : null}
+          </div>
+          <div className="md:col-span-2">
+            <Field label="Authorized services (JSON array)">
+              <TextArea rows={6} {...editForm.register("authorizedServices")} />
+            </Field>
+          </div>
+          <div className="md:col-span-2 flex gap-2">
+            <PrimaryButton type="submit" loading={editForm.formState.isSubmitting}>
+              Save changes
+            </PrimaryButton>
+            <SecondaryButton type="button" onClick={() => setEditing(null)}>
+              Cancel
+            </SecondaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
